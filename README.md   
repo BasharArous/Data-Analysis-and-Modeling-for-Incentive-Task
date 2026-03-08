@@ -1,0 +1,68 @@
+# Analytics Engineer Challenge — Submission
+
+## Overview
+
+This submission covers all four parts of the challenge using **PostgreSQL**:
+- Part 1 focuses on data quality and exploratory checks against the loaded `raw_events` table.
+- Part 2 designs a dimensional (star) schema that supports both event-level slicing and session-level funnel analytics.
+- Part 3 defines KPIs aligned to the business questions and provides SQL to compute them, plus sample outputs.
+- Part 4 proposes a dashboard layout and the SQL queries that would power each visualization.
+
+## Data Loading Note
+
+Raw JSON is loaded into a staging table (`raw_events_staging`) and then converted into a typed table (`raw_events`) using explicit casting and timestamp parsing:
+
+- `customer_id`, `user_id` cast to `INTEGER`
+- `fired_at` parsed via `TO_TIMESTAMP(..., 'MM/DD/YYYY, HH24:MI:SS')`
+
+
+
+## Key Assumptions
+
+1. **Event linkage**: The same `event_id` across different `event_type` values represents related actions within the same user journey/session.
+2. **Session definition**: For funnel-style metrics, a “session” is modeled as one row per `event_id` in `fact_event_sessions`.
+3. **CTR definition**: CTR is interpreted as “clicks divided by exposures.” In this dataset, `ReferralPageLoad` is treated as the exposure and `ReferralRecommendClick` as the click action.
+4. **Invalid event types**: `EMPTY_VALUE` is treated as an invalid/placeholder type and is standardized to an “Unknown/Invalid” bucket. Invalid types are excluded from core funnel KPIs but remain auditable.
+5. **Timezone**: The model stores timestamps as `timestamptz`. No additional timezone normalization is applied beyond what PostgreSQL produces when parsing.
+
+## Data Quality Summary (high level)
+
+- The dataset is structurally consistent and complete (no nulls observed in key fields in the query results).
+- No duplicates were observed at the intended event grain `(event_id, event_type)`.
+- The main quality issue is the presence of an unexpected event type (`EMPTY_VALUE`), handled via standardization and exclusion from core KPI calculations.
+
+## Modeled Data (Star Schema)
+
+The model includes:
+- Dimensions: dim_user_pii, dim_date, dim_hour
+- Facts:
+  - `fact_events_atomic` at the atomic grain (one row per standardized `(event_id, event_type)` after guardrail dedupe)
+  - `fact_event_session` as a rollup (one row per `event_id`) to simplify funnel and time-to-click analysis
+
+This structure supports common analytics patterns:
+- Customer performance comparisons
+- Time-based trends (daily/weekly/hourly)
+- Funnel metrics and latency metrics (time-to-click)
+- Maintainability and extensibility for new event types and additional funnel steps
+
+## How to Run
+
+1. **Part 1**
+   - Run: `01_exploratory_analysis/data_quality_queries.sql`
+   - Read: `01_exploratory_analysis/data_quality_summary.md`
+
+2. **Part 2**
+   - Run: `02_data_modeling/ddl_statements.sql`
+   - Run: `02_data_modeling/transformation_queries.sql`
+   - Read: `02_data_modeling/modeling_decisions.md`
+
+3. **Part 3**
+   - Read: `03_metrics_and_kpis/metrics_definitions.md`
+   - Run: `03_metrics_and_kpis/metric_queries.sql`
+
+4. **Part 4**
+   - Read: `04_visualization/dashboard_design.md`
+   - Run: `04_visualization/visualization_queries.sql`
+
+## Repository Contents
+
